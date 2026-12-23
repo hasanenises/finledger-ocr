@@ -66,7 +66,8 @@ def main() -> None:
         st.divider()
         st.subheader("Bütçe Kuralı Ekle / Güncelle")
         budget_cat = st.text_input("Kategori", value="groceries")
-        budget_limit = st.text_input("Aylık Limit (TRY)", value="5000.00")
+        budget_currency = st.selectbox("Bütçe Para Birimi", ["TRY", "USD", "EUR", "GBP"])
+        budget_limit = st.text_input("Aylık Limit", value="5000.00")
         budget_threshold = st.slider("Uyarı Eşiği", min_value=0.5, max_value=1.0, value=0.8, step=0.05)
         if st.button("Bütçe Kuralını Kaydet"):
             try:
@@ -74,7 +75,7 @@ def main() -> None:
                     BudgetRule(
                         category=budget_cat.strip().lower(),
                         monthly_limit=Decimal(budget_limit),
-                        currency="TRY",
+                        currency=budget_currency,
                         alert_threshold=Decimal(str(budget_threshold)),
                     )
                 )
@@ -152,7 +153,12 @@ def main() -> None:
     with col_left:
         st.subheader(f"Aylık Kategori Özeti ({year_month})")
         if summary:
-            st.table([{"category": k, "total_try": f"{v:.2f}"} for k, v in summary.items()])
+            st.caption("Para birimleri ayrı hesaplanır; kur dönüşümü yapılmaz.")
+            st.table([
+                {"Kategori": category, "Para Birimi": currency, "Toplam": f"{total:.2f}"}
+                for currency, categories in summary.items()
+                for category, total in categories.items()
+            ])
         else:
             st.info("Bu dönem için kayıt bulunamadı.")
 
@@ -172,7 +178,11 @@ def main() -> None:
     if st.button("Özet Metni Üret"):
         summary_text = llm.summarize_month(
             year_month,
-            [(k, f"{v:.2f}") for k, v in summary.items()],
+            [
+                (f"{category} ({currency})", f"{total:.2f} {currency}")
+                for currency, categories in summary.items()
+                for category, total in categories.items()
+            ],
         )
         st.info(summary_text)
 
