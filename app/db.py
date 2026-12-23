@@ -8,7 +8,7 @@ import sqlite3
 from typing import Literal
 
 from app.rules import BudgetStatus, DeterministicRuleEngine
-from app.schemas import BudgetRule, ReceiptRecord
+from app.schemas import BudgetRule, CurrencyCode, ReceiptRecord
 
 SCHEMA_SQL = """
 CREATE TABLE IF NOT EXISTS receipts (
@@ -28,10 +28,11 @@ CREATE INDEX IF NOT EXISTS idx_receipts_date ON receipts (receipt_date);
 CREATE INDEX IF NOT EXISTS idx_receipts_category ON receipts (category);
 
 CREATE TABLE IF NOT EXISTS budget_rules (
-    category TEXT PRIMARY KEY,
+    category TEXT NOT NULL,
     monthly_limit_cents INTEGER NOT NULL,
     currency TEXT NOT NULL,
-    alert_threshold TEXT NOT NULL
+    alert_threshold TEXT NOT NULL,
+    PRIMARY KEY (category, currency)
 );
 """
 
@@ -62,8 +63,31 @@ class FinanceDatabase:
         self._init_schema()
 
     def _init_schema(self) -> None:
+        self._conn.executescript(SCHEMA_SQL)
+        # Upgrade existing databases atomically: old releases keyed budgets by
+        # category only. Serialize the schema check to avoid concurrent upgrades.
         with self._conn:
-            self._conn.executescript(SCHEMA_SQL)
+            self._conn.execute("BEGIN IMMEDIATE")
+            columns = self._conn.execute("PRAGMA table_info(budget_rules)").fetchall()
+            primary_key = {column["name"] for column in columns if column["pk"]}
+            if primary_key == {"category"}:
+                self._conn.execute("ALTER TABLE budget_rules RENAME TO budget_rules_legacy")
+                self._conn.execute(
+                    """CREATE TABLE budget_rules (
+                        category TEXT NOT NULL,
+                        monthly_limit_cents INTEGER NOT NULL,
+                        currency TEXT NOT NULL,
+                        alert_threshold TEXT NOT NULL,
+                        PRIMARY KEY (category, currency)
+                    )"""
+                )
+                self._conn.execute(
+                    """INSERT INTO budget_rules
+                       (category, monthly_limit_cents, currency, alert_threshold)
+                       SELECT category, monthly_limit_cents, currency, alert_threshold
+                       FROM budget_rules_legacy"""
+                )
+                self._conn.execute("DROP TABLE budget_rules_legacy")
 
     def close(self) -> None:
         self._conn.close()
@@ -131,9 +155,8 @@ class FinanceDatabase:
                 """
                 INSERT INTO budget_rules (category, monthly_limit_cents, currency, alert_threshold)
                 VALUES (?, ?, ?, ?)
-                ON CONFLICT(category) DO UPDATE SET
+                ON CONFLICT(category, currency) DO UPDATE SET
                     monthly_limit_cents = excluded.monthly_limit_cents,
-                    currency = excluded.currency,
                     alert_threshold = excluded.alert_threshold
                 """,
                 (
@@ -144,19 +167,24 @@ class FinanceDatabase:
                 ),
             )
 
-    def monthly_summary(self, year_month: str) -> dict[str, Decimal]:
-        """YYYY-MM formatındaki ay için kategori bazlı toplam harcamayı döner."""
+    def monthly_summary(self, year_month: str) -> dict[CurrencyCode, dict[str, Decimal]]:
+        """Return monthly category totals grouped by currency, without FX conversion."""
         rows = self._conn.execute(
             """
-            SELECT category, COALESCE(SUM(amount_cents), 0) AS total_cents
+            SELECT currency, category, COALESCE(SUM(amount_cents), 0) AS total_cents
             FROM receipts
             WHERE substr(receipt_date, 1, 7) = ?
-            GROUP BY category
-            ORDER BY total_cents DESC
+            GROUP BY currency, category
+            ORDER BY currency, total_cents DESC, category
             """,
             (year_month,),
         ).fetchall()
-        return {row["category"]: _from_cents(int(row["total_cents"])) for row in rows}
+        summary: dict[CurrencyCode, dict[str, Decimal]] = {}
+        for row in rows:
+            summary.setdefault(row["currency"], {})[row["category"]] = _from_cents(
+                int(row["total_cents"])
+            )
+        return summary
 
     def budget_alerts(
         self,
@@ -164,9 +192,10 @@ class FinanceDatabase:
         engine: DeterministicRuleEngine | None = None,
     ) -> list[BudgetStatus]:
         rule_engine = engine or DeterministicRuleEngine()
-        spent_by_cat = self.monthly_summary(year_month)
+        spent_by_currency = self.monthly_summary(year_month)
         rules = self._conn.execute(
-            "SELECT category, monthly_limit_cents, currency, alert_threshold FROM budget_rules"
+            "SELECT category, monthly_limit_cents, currency, alert_threshold "
+            "FROM budget_rules ORDER BY currency, category"
         ).fetchall()
 
         alerts: list[BudgetStatus] = []
@@ -177,6 +206,8 @@ class FinanceDatabase:
                 currency=row["currency"],
                 alert_threshold=Decimal(row["alert_threshold"]),
             )
-            spent = spent_by_cat.get(rule.category, Decimal("0.00"))
+            spent = spent_by_currency.get(rule.currency, {}).get(
+                rule.category, Decimal("0.00")
+            )
             alerts.append(rule_engine.evaluate_budget(rule.category, spent, rule))
         return alerts

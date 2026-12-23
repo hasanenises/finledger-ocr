@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 
 from app.rules import BudgetStatus
-from app.schemas import ReceiptRecord
+from app.schemas import CurrencyCode, ReceiptRecord
 
 
 def export_receipts_csv(receipts: list[ReceiptRecord], output_path: Path | str) -> Path:
@@ -46,7 +46,7 @@ def export_receipts_csv(receipts: list[ReceiptRecord], output_path: Path | str) 
 def export_report_json(
     year_month: str,
     receipts: list[ReceiptRecord],
-    monthly_summary: dict[str, Decimal],
+    monthly_summary: dict[CurrencyCode, dict[str, Decimal]],
     budget_alerts: list[BudgetStatus],
     output_path: Path | str,
     summary_text: str | None = None,
@@ -56,12 +56,17 @@ def export_report_json(
     path.parent.mkdir(parents=True, exist_ok=True)
 
     payload = {
+        "schema_version": 2,
         "year_month": year_month,
         "summary_text": summary_text,
-        "totals_by_category": {k: f"{v:.2f}" for k, v in monthly_summary.items()},
+        "totals_by_currency_and_category": {
+            currency: {category: f"{total:.2f}" for category, total in categories.items()}
+            for currency, categories in monthly_summary.items()
+        },
         "budget_alerts": [
             {
                 "category": alert.category,
+                "currency": alert.currency,
                 "spent": f"{alert.spent:.2f}",
                 "monthly_limit": f"{alert.monthly_limit:.2f}",
                 "ratio": round(alert.ratio, 4),

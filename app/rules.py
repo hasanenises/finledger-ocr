@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from decimal import Decimal
 from typing import Literal
 
-from app.schemas import BudgetRule, CategorizationResult, ReceiptRecord, normalize_merchant
+from app.schemas import BudgetRule, CategorizationResult, CurrencyCode, ReceiptRecord, normalize_merchant
 
 DEFAULT_CATEGORY_KEYWORDS: dict[str, tuple[str, ...]] = {
     "groceries": ("migros", "carrefour", "sok", "bim", "a101", "macrocenter", "market"),
@@ -20,6 +20,7 @@ class BudgetStatus:
     """Kategori bazlı bütçe değerlendirme sonucu."""
 
     category: str
+    currency: CurrencyCode
     spent: Decimal
     monthly_limit: Decimal
     ratio: float
@@ -87,6 +88,7 @@ class DeterministicRuleEngine:
 
         return BudgetStatus(
             category=category,
+            currency=rule.currency,
             spent=spent,
             monthly_limit=limit,
             ratio=ratio,

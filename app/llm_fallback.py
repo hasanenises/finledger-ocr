@@ -121,7 +121,8 @@ class LLMFallbackClient:
 
         prompt = (
             f"Write a concise 2-sentence spending summary in Turkish for {year_month} "
-            f"based on these totals: {dict(rows)}."
+            f"based on these totals: {dict(rows)}. "
+            "Preserve currency labels. Never add, compare, or convert different currencies."
         )
         try:
             return self.transport(self.api_key, self.model, prompt).strip() or fallback_summary
