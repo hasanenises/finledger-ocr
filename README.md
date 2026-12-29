@@ -35,3 +35,7 @@ Image recognition is optional; install `rapidocr-onnxruntime` in the virtual env
 FinLedger keeps TRY, USD, EUR and GBP totals and budgets separate, without automatic currency conversion. Data is stored in `data/finledger.db` by default; back up your database before updating.
 
 No API key is required for local use. To enable optional Gemini assistance, set `GEMINI_API_KEY` in your environment (see `.env.example`), which may send receipt details or monthly totals to Google and incur charges under your provider's account. Leave the key unset for local-only use.
+
+## Technologies
+
+Python, Streamlit, Pydantic, SQLite, RapidOCR (optional), Google Gemini (optional).
