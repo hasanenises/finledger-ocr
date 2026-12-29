@@ -1,0 +1,50 @@
+name: Windows launcher package
+on:
+  push:
+    paths:
+      - '.github/workflows/windows-launcher.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  package:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Prepare Windows launcher package
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $stage = Join-Path $PWD 'FinLedger-OCR'
+          New-Item -ItemType Directory -Path $stage | Out-Null
+          $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
+          & $csc /nologo /target:winexe /optimize+ /define:FINLEDGER "/out:$stage\BASLAT.exe" /r:System.Windows.Forms.dll /r:System.Drawing.dll launcher\Baslatici.cs
+          if ($LASTEXITCODE -ne 0) { throw 'Launcher compilation failed' }
+          Copy-Item app,requirements.txt,README.md,.env.example -Destination $stage -Recurse
+          Copy-Item sample -Destination $stage -Recurse
+          Compress-Archive -LiteralPath $stage -DestinationPath 'FinLedger-OCR-Windows.zip'
+          Push-Location $stage
+          python -m venv .venv
+          .\.venv\Scripts\python.exe -m pip install -r requirements.txt
+          if ($LASTEXITCODE -ne 0) { throw 'Python setup failed' }
+          $check = Start-Process -FilePath (Join-Path $stage 'BASLAT.exe') -ArgumentList '--verify' -WindowStyle Hidden -PassThru -Wait
+          if ($check.ExitCode -ne 0) { Get-Content launcher-check.txt; throw 'Launcher startup failed' }
+          Get-Content launcher-check.txt
+          Pop-Location
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FinLedger-OCR-Windows
+          path: FinLedger-OCR-Windows.zip
+      - name: Publish Windows launcher package
+        if: github.ref == 'refs/heads/main'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view windows-launcher-v1 --repo "${{ github.repository }}"
+          if ($LASTEXITCODE -eq 0) { Write-Host 'Release already exists; preserving it.'; exit 0 }
+          gh release create windows-launcher-v1 'FinLedger-OCR-Windows.zip' --target "${{ github.sha }}" --title 'FinLedger OCR — Windows Launcher' --notes 'Download and extract the ZIP, then double-click BASLAT.exe. Python 3.11 or 3.12 must be installed. Use the graphical setup on first launch to install the required packages; Internet is required only for this setup and optional online services. Python and its packages are not included in the ZIP. This launcher is unsigned, so Windows may show a publisher or SmartScreen warning; do not turn off security protection.' --repo "${{ github.repository }}"
+          if ($LASTEXITCODE -ne 0) { throw 'Release publication failed' }
