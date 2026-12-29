@@ -15,20 +15,17 @@ FinLedger OCR turns receipts and spreadsheets into organized financial records, 
 
 ## Quick start
 
-Download this repository and open its folder. With Python installed, run the following on Windows:
+[**Download the Windows launcher**](https://github.com/hasanenises/finledger-ocr/releases/download/windows-launcher-v1/FinLedger-OCR-Windows.zip)
 
-```powershell
-python -m venv .venv
-.venv\Scripts\python.exe -m pip install -r requirements.txt
-$env:PYTHONPATH = "."
-.venv\Scripts\python.exe -m streamlit run app/streamlit_app.py
-```
+1. Extract the ZIP to a folder.
+2. Install [Python 3.11 or 3.12](https://www.python.org/downloads/windows/) if you do not have it.
+3. Double-click **BASLAT.exe**. Choose the graphical setup on the first run to install the required packages.
 
-On Linux or macOS, use `.venv/bin/python` instead of `.venv\Scripts\python.exe` and launch with `PYTHONPATH=. .venv/bin/python -m streamlit run app/streamlit_app.py`.
+The launcher opens the app in your usual browser. No command prompt is required. Python and its packages are not bundled; first-time setup needs an Internet connection. Follow Windows security guidance when opening unsigned applications.
 
-Open [localhost:8501](http://localhost:8501). Select **Dosya Yükle** to import your receipts, or **Manuel Fiş Ekle** to enter one yourself. For a quick example, choose December 2026 and upload `sample/sample_receipts.csv`.
+Select **Dosya Yükle** to import your receipts, or **Manuel Fiş Ekle** to enter one yourself. For a quick example, choose December 2026 and upload `sample/sample_receipts.csv`.
 
-Image recognition is optional; install `rapidocr-onnxruntime` in the virtual environment to use it. Spreadsheet and text-PDF imports do not need that extra dependency.
+Image recognition uses an optional extra OCR package; spreadsheets and text-PDF imports do not need it.
 
 ## Spending and privacy
 
@@ -39,3 +36,5 @@ No API key is required for local use. To enable optional Gemini assistance, set 
 ## Technologies
 
 Python, Streamlit, Pydantic, SQLite, RapidOCR (optional), Google Gemini (optional).
+
+**Technology:** Python · Streamlit · SQLite · OCR
